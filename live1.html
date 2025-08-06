@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultra Low Latency Live Stream Viewer</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #0f1419;
+            color: #e8e8e8;
+        }
+
+        h1 {
+            text-align: center;
+            color: #ff6b6b;
+            margin-bottom: 30px;
+            text-shadow: 0 0 10px rgba(255, 107, 107, 0.3);
+        }
+
+        #videoPlayer {
+            width: 100%;
+            max-width: 640px;
+            height: 360px;
+            background: #000;
+            display: block;
+            margin: 0 auto 20px;
+            border: 2px solid #ff6b6b;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 107, 107, 0.2);
+        }
+
+        .controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 12px 24px;
+            margin: 0 8px;
+            font-size: 16px;
+            cursor: pointer;
+            border: none;
+            background: linear-gradient(45deg, #ff6b6b, #ff8e8e);
+            color: white;
+            border-radius: 6px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            background: linear-gradient(135deg, #1a1f2e, #2a2f3e);
+            border: 1px solid #ff6b6b;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+
+        .live-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            background: #ff0000;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 1s infinite;
+            box-shadow: 0 0 10px rgba(255, 0, 0, 0.5);
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .info {
+            background: linear-gradient(135deg, #1a1f2e, #2a2f3e);
+            padding: 15px;
+            border: 1px solid #333;
+            border-radius: 8px;
+        }
+
+        .info h3 {
+            margin: 0 0 10px 0;
+            color: #ff6b6b;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 8px 0;
+            padding: 4px 0;
+            border-bottom: 1px solid #333;
+        }
+
+        .info-item:last-child {
+            border-bottom: none;
+        }
+
+        .log {
+            background: linear-gradient(135deg, #1a1f2e, #2a2f3e);
+            border: 1px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .log-header {
+            padding: 12px 15px;
+            background: linear-gradient(45deg, #ff6b6b, #ff8e8e);
+            color: white;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .log-content {
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .log-entry {
+            margin: 3px 0;
+            padding: 2px 0;
+            color: #b8b8b8;
+        }
+
+        .error { color: #ff6b6b; }
+        .success { color: #4ecdc4; }
+        .sync { color: #45b7d1; }
+        .chunk { color: #96ceb4; }
+        .manifest { color: #ffeaa7; }
+
+        .latency-indicator {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .latency-low { background: #4ecdc4; color: #000; }
+        .latency-medium { background: #f39c12; color: #000; }
+        .latency-high { background: #e74c3c; color: #fff; }
+
+        .streaming-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #2a2f3e, #3a3f4e);
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            border: 1px solid #444;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #4ecdc4;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #888;
+            text-transform: uppercase;
+        }
+
+        @media (max-width: 768px) {
+            .info-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .streaming-stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            body {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>🔴 Ultra Low Latency Live Stream Viewer</h1>
+    
+    <video id="videoPlayer" controls muted></video>
+
+    <div class="controls">
+        <button id="connectBtn">Connect to Live</button>
+        <button id="disconnectBtn" disabled>Disconnect</button>
+        <button id="syncBtn" disabled>Force Sync</button>
+        <button id="manifestBtn" disabled>Reload Manifest</button>
+    </div>
+
+    <div class="status" id="status">
+        Ready to connect to live stream
+    </div>
+
+    <div class="streaming-stats">
+        <div class="stat-card">
+            <div class="stat-value" id="chunkCount">0</div>
+            <div class="stat-label">Chunks Loaded</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="bufferHealth">0%</div>
+            <div class="stat-label">Buffer Health</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="downloadSpeedEl">0 KB/s</div>
+            <div class="stat-label">Download Speed</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="manifestUpdates">0</div>
+            <div class="stat-label">Manifest Updates</div>
+        </div>
+    </div>
+
+    <div class="info-grid">
+        <div class="info">
+            <h3>Connection Status</h3>
+            <div class="info-item">
+                <span>Stream Status:</span>
+                <span id="connectionStatus">Disconnected</span>
+            </div>
+            <div class="info-item">
+                <span>Manifest Status:</span>
+                <span id="manifestStatus">Not Loaded</span>
+            </div>
+            <div class="info-item">
+                <span>Live Segment:</span>
+                <span id="liveSegment">Unknown</span>
+            </div>
+            <div class="info-item">
+                <span>Playing Segment:</span>
+                <span id="playingSegmentEl">None</span>
+            </div>
+        </div>
+        
+        <div class="info">
+            <h3>Performance Metrics</h3>
+            <div class="info-item">
+                <span>Latency:</span>
+                <span id="latency" class="latency-indicator latency-low">0ms</span>
+            </div>
+            <div class="info-item">
+                <span>Sync Status:</span>
+                <span id="syncStatus">Not Synced</span>
+            </div>
+            <div class="info-item">
+                <span>Chunk Size:</span>
+                <span id="chunkSizeEl">2KB</span>
+            </div>
+            <div class="info-item">
+                <span>Update Rate:</span>
+                <span id="updateRate">100ms</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="log">
+        <div class="log-header">Real-time Streaming Log</div>
+        <div class="log-content" id="logContent">
+            <div class="log-entry">Ultra Low Latency HLS player ready...</div>
+        </div>
+    </div>
+
+    <script>
+        class UltraLowLatencyViewer {
+            constructor() {
+                this.isConnected = false;
+                this.manifestUrl = 'LIVERESULTS/playlist.m3u8';
+                this.currentLiveSegment = 0;
+                this.playingSegment = 0;
+                this.segmentPlaylist = [];
+                this.manifestCheckInterval = null;
+                this.chunkLoadInterval = null;
+                this.segmentBuffer = new Map();
+                this.chunkSize = 2048; // 2KB chunks
+                this.manifestUpdateCount = 0;
+                this.chunkCount = 0;
+                this.lastManifestHash = '';
+                this.downloadSpeed = 0;
+                this.lastDownloadTime = 0;
+                this.lastDownloadBytes = 0;
+                this.pendingSegments = new Set();
+                
+                this.initElements();
+                this.initMediaSource();
+            }
+
+            initElements() {
+                this.videoPlayer = document.getElementById('videoPlayer');
+                this.connectBtn = document.getElementById('connectBtn');
+                this.disconnectBtn = document.getElementById('disconnectBtn');
+                this.syncBtn = document.getElementById('syncBtn');
+                this.manifestBtn = document.getElementById('manifestBtn');
+                this.status = document.getElementById('status');
+                this.connectionStatus = document.getElementById('connectionStatus');
+                this.manifestStatus = document.getElementById('manifestStatus');
+                this.liveSegment = document.getElementById('liveSegment');
+                this.playingSegmentEl = document.getElementById('playingSegmentEl');
+                this.syncStatus = document.getElementById('syncStatus');
+                this.latency = document.getElementById('latency');
+                this.logContent = document.getElementById('logContent');
+                this.chunkCountEl = document.getElementById('chunkCount');
+                this.bufferHealth = document.getElementById('bufferHealth');
+                this.downloadSpeedEl = document.getElementById('downloadSpeedEl');
+                this.manifestUpdatesEl = document.getElementById('manifestUpdates');
+                this.chunkSizeEl = document.getElementById('chunkSizeEl');
+                this.updateRate = document.getElementById('updateRate');
+
+                this.connectBtn.addEventListener('click', () => this.connect());
+                this.disconnectBtn.addEventListener('click', () => this.disconnect());
+                this.syncBtn.addEventListener('click', () => this.forceSyncToLive());
+                this.manifestBtn.addEventListener('click', () => this.reloadManifest());
+            }
+
+            initMediaSource() {
+                if ('MediaSource' in window) {
+                    this.mediaSource = new MediaSource();
+                    this.videoPlayer.src = URL.createObjectURL(this.mediaSource);
+                    
+                    this.mediaSource.addEventListener('sourceopen', () => {
+                        try {
+                            this.sourceBuffer = this.mediaSource.addSourceBuffer('video/webm; codecs="vp8,opus"');
+                            this.sourceBuffer.mode = 'sequence';
+                            
+                            this.sourceBuffer.addEventListener('updateend', () => {
+                                this.updateBufferHealth();
+                            });
+                            
+                            this.addLog('MediaSource ready for ultra-low latency streaming', 'success');
+                        } catch (e) {
+                            this.addLog('MediaSource error: ' + e.message, 'error');
+                        }
+                    });
+                } else {
+                    this.addLog('MediaSource not supported, using fallback', 'error');
+                }
+            }
+
+            async connect() {
+                this.isConnected = true;
+                this.updateUI(true);
+                this.addLog('Connecting to ultra-low latency stream...', 'success');
+                
+                // Start manifest monitoring (every 100ms for real-time updates)
+                this.manifestCheckInterval = setInterval(() => {
+                    this.checkManifestUpdates();
+                }, 100);
+
+                // Start chunk-based loading (every 50ms for maximum responsiveness)
+                this.chunkLoadInterval = setInterval(() => {
+                    this.loadSegmentChunks();
+                }, 50);
+
+                this.addLog('Ultra-low latency connection established', 'success');
+                await this.loadInitialManifest();
+            }
+
+            async loadInitialManifest() {
+                try {
+                    const response = await fetch(this.manifestUrl + '?t=' + Date.now(), {
+                        cache: 'no-cache'
+                    });
+                    
+                    if (response.ok) {
+                        const manifestText = await response.text();
+                        this.parseManifest(manifestText);
+                        this.manifestStatus.textContent = 'Loaded';
+                        this.addLog('Initial manifest loaded successfully', 'manifest');
+                    } else {
+                        this.addLog('Manifest not found, waiting for stream to start...', 'error');
+                        this.manifestStatus.textContent = 'Waiting...';
+                    }
+                } catch (error) {
+                    this.addLog('Failed to load manifest: ' + error.message, 'error');
+                }
+            }
+
+            async checkManifestUpdates() {
+                if (!this.isConnected) return;
+
+                try {
+                    const response = await fetch(this.manifestUrl + '?t=' + Date.now(), {
+                        cache: 'no-cache'
+                    });
+                    
+                    if (response.ok) {
+                        const manifestText = await response.text();
+                        const manifestHash = this.hashString(manifestText);
+                        
+                        if (manifestHash !== this.lastManifestHash) {
+                            this.lastManifestHash = manifestHash;
+                            this.parseManifest(manifestText);
+                            this.manifestUpdateCount++;
+                            this.manifestUpdatesEl.textContent = this.manifestUpdateCount;
+                            this.addLog('Manifest updated - new segments detected', 'manifest');
+                        }
+                    }
+                } catch (error) {
+                    // Manifest not available yet, continue checking
+                }
+            }
+
+            hashString(str) {
+                let hash = 0;
+                for (let i = 0; i < str.length; i++) {
+                    const char = str.charCodeAt(i);
+                    hash = ((hash << 5) - hash) + char;
+                    hash = hash & hash; // Convert to 32bit integer
+                }
+                return hash;
+            }
+
+            parseManifest(manifestText) {
+                const lines = manifestText.split('\n');
+                const newSegments = [];
+                
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (line.includes('segment_') && line.includes('.ts')) {
+                        const match = line.match(/segment_(\d+)\.ts/);
+                        if (match) {
+                            const segmentIndex = parseInt(match[1]);
+                            newSegments.push({
+                                index: segmentIndex,
+                                filename: line,
+                                url: `LIVERESULTS/${line}`
+                            });
+                        }
+                    }
+                }
+                
+                // Update segment playlist
+                this.segmentPlaylist = newSegments;
+                
+                if (newSegments.length > 0) {
+                    const latestSegment = Math.max(...newSegments.map(s => s.index));
+                    if (latestSegment > this.currentLiveSegment) {
+                        this.currentLiveSegment = latestSegment;
+                        this.liveSegment.textContent = latestSegment;
+                        
+                        // If this is our first segment or we're too far behind, jump to latest
+                        if (this.playingSegment === 0 || (latestSegment - this.playingSegment) > 3) {
+                            this.playingSegment = Math.max(0, latestSegment - 1); // Start 1 segment behind for buffer
+                            this.addLog(`Jumping to segment: ${this.playingSegment}`, 'sync');
+                        }
+                    }
+                }
+                
+                this.updateSyncStatus();
+            }
+
+            async loadSegmentChunks() {
+                if (!this.isConnected || this.playingSegment === 0) return;
+
+                // Check if we have the next segment to play
+                const nextSegment = this.segmentPlaylist.find(s => s.index === this.playingSegment);
+                if (!nextSegment || this.pendingSegments.has(this.playingSegment)) return;
+
+                // Start loading chunks for this segment
+                this.pendingSegments.add(this.playingSegment);
+                await this.loadSegmentInChunks(nextSegment);
+            }
+
+            async loadSegmentInChunks(segment) {
+                if (this.segmentBuffer.has(segment.index)) {
+                    // Segment already loaded, play it
+                    await this.playLoadedSegment(segment.index);
+                    return;
+                }
+
+                try {
+                    this.addLog(`Loading segment ${segment.index} in chunks...`, 'chunk');
+                    
+                    const response = await fetch(segment.url + '?t=' + Date.now(), {
+                        cache: 'no-cache'
+                    });
+                    
+                    if (!response.ok) {
+                        // Segment not ready yet
+                        this.pendingSegments.delete(segment.index);
+                        return;
+                    }
+
+                    const reader = response.body.getReader();
+                    const chunks = [];
+                    let totalBytes = 0;
+                    const startTime = Date.now();
+
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        
+                        if (done) break;
+                        
+                        chunks.push(value);
+                        totalBytes += value.length;
+                        this.chunkCount++;
+                        this.chunkCountEl.textContent = this.chunkCount;
+                        
+                        // Calculate download speed
+                        const elapsed = Date.now() - startTime;
+                        if (elapsed > 0) {
+                            this.downloadSpeed = (totalBytes / 1024) / (elapsed / 1000);
+                            this.downloadSpeedEl.textContent = this.downloadSpeed.toFixed(1) + ' KB/s';
+                        }
+                        
+                        // Start playing as soon as we have enough chunks (don't wait for full segment)
+                        if (chunks.length >= 5 && !this.segmentBuffer.has(segment.index)) {
+                            // Create partial blob and start playing immediately
+                            const partialBlob = new Blob(chunks.slice(0, 3));
+                            this.segmentBuffer.set(segment.index, partialBlob);
+                            await this.playLoadedSegment(segment.index);
+                            this.addLog(`Started playing segment ${segment.index} from partial chunks`, 'chunk');
+                        }
+                    }
+
+                    // Create final complete blob
+                    const completeBlob = new Blob(chunks);
+                    this.segmentBuffer.set(segment.index, completeBlob);
+                    
+                    this.addLog(`Segment ${segment.index} fully loaded (${totalBytes} bytes)`, 'success');
+                    this.pendingSegments.delete(segment.index);
+
+                } catch (error) {
+                    this.addLog(`Failed to load segment ${segment.index}: ${error.message}`, 'error');
+                    this.pendingSegments.delete(segment.index);
+                }
+            }
+
+            async playLoadedSegment(segmentIndex) {
+                if (!this.segmentBuffer.has(segmentIndex)) return;
+
+                try {
+                    const segmentBlob = this.segmentBuffer.get(segmentIndex);
+                    
+                    if (this.sourceBuffer && !this.sourceBuffer.updating) {
+                        const arrayBuffer = await this.blobToArrayBuffer(segmentBlob);
+                        this.sourceBuffer.appendBuffer(arrayBuffer);
+                        
+                        // Start video if paused
+                        if (this.videoPlayer.paused) {
+                            this.videoPlayer.play();
+                        }
+                        
+                        this.playingSegmentEl.textContent = segmentIndex;
+                        this.addLog(`Playing segment ${segmentIndex}`, 'success');
+                        
+                        // Move to next segment after a short delay
+                        setTimeout(() => {
+                            if (this.isConnected) {
+                                this.playingSegment++;
+                            }
+                        }, 1800); // 1.8s for 2s segments to allow overlap
+                        
+                    } else {
+                        // Fallback to direct video src
+                        const url = URL.createObjectURL(segmentBlob);
+                        this.videoPlayer.src = url;
+                        this.videoPlayer.play();
+                        
+                        setTimeout(() => {
+                            URL.revokeObjectURL(url);
+                        }, 5000);
+                    }
+
+                } catch (error) {
+                    this.addLog(`Failed to play segment ${segmentIndex}: ${error.message}`, 'error');
+                }
+            }
+
+            async blobToArrayBuffer(blob) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsArrayBuffer(blob);
+                });
+            }
+
+            updateBufferHealth() {
+                if (this.videoPlayer.buffered.length > 0) {
+                    const bufferedEnd = this.videoPlayer.buffered.end(this.videoPlayer.buffered.length - 1);
+                    const currentTime = this.videoPlayer.currentTime;
+                    const bufferHealth = Math.max(0, (bufferedEnd - currentTime) / 2) * 100; // Assume 2s ahead is 100%
+                    this.bufferHealth.textContent = Math.min(100, bufferHealth).toFixed(0) + '%';
+                }
+            }
+
+            updateSyncStatus() {
+                const segmentsBehind = this.currentLiveSegment - this.playingSegment;
+                const latencyMs = segmentsBehind * 2000; // 2s per segment
+                
+                this.latency.textContent = latencyMs + 'ms';
+                this.latency.className = 'latency-indicator ' + 
+                    (latencyMs <= 2000 ? 'latency-low' : 
+                     latencyMs <= 6000 ? 'latency-medium' : 'latency-high');
+                
+                if (segmentsBehind <= 1) {
+                    this.syncStatus.textContent = 'Live';
+                    this.syncStatus.style.color = '#4ecdc4';
+                } else if (segmentsBehind <= 3) {
+                    this.syncStatus.textContent = `${segmentsBehind} segments behind`;
+                    this.syncStatus.style.color = '#f39c12';
+                } else {
+                    this.syncStatus.textContent = `${segmentsBehind} segments behind`;
+                    this.syncStatus.style.color = '#e74c3c';
+                }
+            }
+
+            async forceSyncToLive() {
+                this.addLog('Force syncing to live...', 'sync');
+                this.playingSegment = Math.max(0, this.currentLiveSegment - 1);
+                this.segmentBuffer.clear(); // Clear old segments
+                this.pendingSegments.clear(); // Clear pending operations
+                this.updateSyncStatus();
+            }
+
+            async reloadManifest() {
+                this.addLog('Manually reloading manifest...', 'manifest');
+                this.lastManifestHash = '';
+                await this.checkManifestUpdates();
+            }
+
+            disconnect() {
+                this.isConnected = false;
+                clearInterval(this.manifestCheckInterval);
+                clearInterval(this.chunkLoadInterval);
+                
+                if (this.mediaSource && this.mediaSource.readyState === 'open') {
+                    try {
+                        this.mediaSource.endOfStream();
+                    } catch (e) {
+                        // Ignore errors during disconnect
+                    }
+                }
+                
+                this.videoPlayer.src = '';
+                this.segmentBuffer.clear();
+                this.pendingSegments.clear();
+                
+                this.updateUI(false);
+                this.addLog('Disconnected from ultra-low latency stream', 'error');
+            }
+
+            updateUI(connected) {
+                this.connectBtn.disabled = connected;
+                this.disconnectBtn.disabled = !connected;
+                this.syncBtn.disabled = !connected;
+                this.manifestBtn.disabled = !connected;
+                
+                if (connected) {
+                    this.status.innerHTML = '<span class="live-indicator"></span>Connected to Ultra-Low Latency Stream';
+                    this.connectionStatus.textContent = 'Connected (ULL-HLS)';
+                } else {
+                    this.status.textContent = 'Disconnected from live stream';
+                    this.connectionStatus.textContent = 'Disconnected';
+                    this.manifestStatus.textContent = 'Not Loaded';
+                    this.liveSegment.textContent = 'Unknown';
+                    this.playingSegmentEl.textContent = 'None';
+                    this.syncStatus.textContent = 'Not Synced';
+                    this.latency.textContent = '0ms';
+                    this.latency.className = 'latency-indicator latency-low';
+                }
+            }
+
+            addLog(message, type = '') {
+                const timestamp = new Date().toLocaleTimeString();
+                const logEntry = document.createElement('div');
+                logEntry.className = `log-entry ${type}`;
+                logEntry.textContent = `[${timestamp}] ${message}`;
+                
+                this.logContent.appendChild(logEntry);
+                this.logContent.scrollTop = this.logContent.scrollHeight;
+                
+                // Keep only last 50 entries
+                while (this.logContent.children.length > 50) {
+                    this.logContent.removeChild(this.logContent.firstChild);
+                }
+            }
+        }
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new UltraLowLatencyViewer();
+        });
+    </script>
+</body>
+</html>
